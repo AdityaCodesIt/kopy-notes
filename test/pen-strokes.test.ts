@@ -9,11 +9,20 @@ test('pressure handwriting and brush tapers produce finite outlines without alte
   assert.equal(JSON.stringify(stroke.points),before);
   assert.ok(penOutline({...stroke,points:[{x:1,y:1,p:.5}]}).length>4);
 });
-test('laser strokes blink faster, fade at expiry and never enter persistent lesson data',()=>{
-  const laser:StrokeObject={id:'laser',kind:'stroke',tool:'laser',color:'#ff244b',width:5,points:[{x:1,y:2}],laserExpiresAt:6000};
-  assert.equal(laserOpacity(laser,100),1);assert.equal(laserOpacity(laser,300),.04);
-  assert.equal(laserOpacity(laser,300,true),1);assert.equal(laserOpacity(laser,6000),0);
-  assert.ok(laserOpacity(laser,5500,true)<1);
+test('laser drafts stay steady and each stroke blinks from its own release time',()=>{
+  const draft:StrokeObject={id:'laser',kind:'stroke',tool:'laser',color:'#ff244b',width:5,points:[{x:1,y:2}]};
+  assert.equal(laserOpacity(draft, 300), 1);
+  assert.equal(laserOpacity(draft, 8300), 1);
+
+  const laser = {...draft, laserCreatedAt: 8300, laserExpiresAt: 14300};
+  assert.equal(laserOpacity(laser, 8300), 1);
+  assert.equal(laserOpacity(laser, 8899), 1);
+  assert.equal(laserOpacity(laser, 8900), 0.04);
+  assert.equal(laserOpacity({...laser, laserCreatedAt: 8900}, 8900), 1);
+  assert.equal(laserOpacity(laser, 9300), 1);
+  assert.equal(laserOpacity(laser, 8900, true), 1);
+  assert.equal(laserOpacity(laser, 13800, true), 0.5);
+  assert.equal(laserOpacity(laser, 14300), 0);
   const pen={...laser,id:'pen',tool:'pen' as const};assert.deepEqual(persistentObjects([laser,pen]),[pen]);
 });
 

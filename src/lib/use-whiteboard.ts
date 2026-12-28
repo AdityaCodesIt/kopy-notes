@@ -7,7 +7,7 @@ import {transformObject,transformMedia,type ObjectTransform} from './object-tran
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {mediaBounds,placeMediaInFrame} from "@/lib/media-layout";
-import {persistentObjects} from './pen-strokes';
+import {LASER_LIFETIME_MS, persistentObjects} from './pen-strokes';
 import {loadBackgroundImage} from './background-image';
 import {eraseInk} from '@/lib/erase-ink';
 import { nearbyEdge, projectToEdge, type GuideEdge } from "@/lib/guide-geometry";
@@ -719,7 +719,6 @@ export function useWhiteboard(options: {
           stamp:p.stamp,
           opacity:p.opacity,
           ...(t==='pen'&&p.brushSettings?{brushSettings:{...p.brushSettings}}:{}),
-          ...(t==='laser'?{laserExpiresAt:performance.now()+6000,laserCreatedAt:performance.now()}:{}),
           color: p.color,
           width: p.size,
           points: [{...world, p: e.pointerType === "pen" && p.pressure ? Math.max(0.05, e.pressure) : undefined}],
@@ -837,7 +836,7 @@ export function useWhiteboard(options: {
           if (dist(last, world) > 1.2) {
             const samples = e.nativeEvent.getCoalescedEvents?.() ?? [e.nativeEvent];
             const points = (samples.length ? samples : [e.nativeEvent]).map(sample => { const point = drawingEdge.current ? projectToEdge({x:sample.clientX,y:sample.clientY},drawingEdge.current) : {x:sample.clientX,y:sample.clientY};return {...screenToWorld(point.x, point.y), p: sample.pointerType === "pen" && penRef.current.pressure ? Math.max(0.05, sample.pressure) : undefined}; });
-            draft.current = { ...d, ...(d.tool==="laser"?{laserExpiresAt:performance.now()+6000}:{}),points: [...d.points, ...points] };
+            draft.current = { ...d, points: [...d.points, ...points] };
           }
         } else if (d.kind === "shape") {
           const w=world.x-d.x,h=world.y-d.y,size=Math.min(Math.abs(w),Math.abs(h));
@@ -948,7 +947,10 @@ export function useWhiteboard(options: {
             }
           }
           if(t==='auto-shape')setShapeFeedback('Shape not recognized. Drawing kept as ink.');
-          if(d.tool==="laser"){d.laserCreatedAt=performance.now();d.laserExpiresAt=performance.now()+6000;}
+          if (d.tool === "laser") {
+            d.laserCreatedAt = performance.now();
+            d.laserExpiresAt = d.laserCreatedAt + LASER_LIFETIME_MS;
+          }
           commit([...objectsRef.current, d], mediaRef.current);
         } else if (d.kind === "shape") {
           if (Math.abs(d.w) < 4 && Math.abs(d.h) < 4) return; // ignore taps
