@@ -16,16 +16,36 @@ test('teaching defaults and watermark persist; assistant sends only on explicit 
   await page.getByRole('button',{name:'Insert answer as editable text',exact:true}).click();
   await expect.poll(()=>page.evaluate(async()=>{const mod=await import('/src/lib/local-store.ts' as string);const notebooks=(await(await mod.localRequest('/api/notebooks')).json()).notebooks;const data=await(await mod.localRequest('/api/notebooks/'+notebooks[0].id)).json();return data.pages[0].objects.some((o:any)=>o.kind==='text'&&o.text.includes('fraction'));})).toBe(true);
 });
-test('laser pulses on hover, fades and never becomes saved lesson ink',async({page})=>{
+test('laser stays steady until release, blinks, fades and never becomes saved lesson ink',async({page})=>{
+  const start = new Date('2026-01-01T00:00:00Z');
+  await page.clock.install({time: start});
   await page.goto('/#/app');await page.getByRole('button',{name:'Start teaching',exact:true}).click();await page.waitForURL('**/#/library');await page.goto('/#/library?new=1');await page.getByRole('button',{name:'Create & open',exact:true}).click();
   await page.getByRole('button',{name:'Pen',exact:true}).click();await page.getByRole('button',{name:'Pen',exact:true}).click();await page.getByRole('button',{name:'Laser pointer',exact:true}).click();await page.getByRole('button',{name:'Pen',exact:true}).click();await page.mouse.move(430,270);
   // The pointer stays steady; only the drawn laser trail blinks.
   const pixels=[];for(let i=0;i<4;i++){await page.waitForTimeout(100);pixels.push(await page.locator('canvas.kn-canvas-surface').evaluate(canvas=>{const c=canvas as HTMLCanvasElement,scale=c.width/c.clientWidth;return Array.from(c.getContext('2d')!.getImageData(435*scale,270*scale,1,1).data);}));}
   expect(new Set(pixels.map(p=>JSON.stringify(p))).size).toBe(1);
-  await page.mouse.move(430,270);await page.mouse.down();await page.mouse.move(550,320,{steps:10});await page.mouse.up();await page.mouse.move(20,20);
-  const trail:number[][]=[];for(let i=0;i<9;i++){await page.waitForTimeout(100);trail.push(await page.locator('canvas.kn-canvas-surface').evaluate(canvas=>{const c=canvas as HTMLCanvasElement,scale=c.width/c.clientWidth;return Array.from(c.getContext('2d')!.getImageData(490*scale,295*scale,1,1).data);}));}
-  // A fading-only trail gets lighter monotonically; blinking also makes it brighter again.
-  expect(trail.some((pixel,i)=>i>0&&pixel[1]<trail[i-1][1]-10)).toBe(true);
-  await page.waitForTimeout(2000);
+  await page.clock.pauseAt(new Date(start.getTime() + 120000));
+  const trailPixel = async (elapsed: number) => {
+    await page.clock.runFor(elapsed);
+    return page.evaluate(() => {
+      const canvas = document.querySelector<HTMLCanvasElement>('canvas.kn-canvas-surface')!;
+      const scale = canvas.width / canvas.clientWidth;
+      return Array.from(canvas.getContext('2d')!.getImageData(490 * scale, 295 * scale, 1, 1).data);
+    });
+  };
+  await page.mouse.move(430,270);
+  await page.mouse.down();
+  await page.mouse.move(550,320,{steps:10});
+  const held = await trailPixel(100);
+  expect(await trailPixel(250)).toEqual(held);
+  expect(await trailPixel(900)).toEqual(held);
+  await page.mouse.up();
+  await page.mouse.move(20,20);
+  expect(await trailPixel(500)).toEqual(held);
+  expect(await trailPixel(250)).not.toEqual(held);
+  expect(await trailPixel(400)).toEqual(held);
+  await page.clock.fastForward(5200);
+  await page.clock.runFor(100);
+  expect(await trailPixel(100)).not.toEqual(held);
   expect(await page.evaluate(async()=>{const mod=await import('/src/lib/local-store.ts' as string);const notebooks=(await(await mod.localRequest('/api/notebooks')).json()).notebooks;const data=await(await mod.localRequest('/api/notebooks/'+notebooks[0].id)).json();return data.pages[0].objects.length;})).toBe(0);
 });

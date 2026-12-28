@@ -78,7 +78,20 @@ export function paintBristles(ctx:CanvasRenderingContext2D,stroke:StrokeObject,g
  ctx.restore();
 }
 export function persistentObjects(objects:BoardObject[]){return objects.filter(o=>o.kind!=='stroke'||o.tool!=='laser');}
-export function laserOpacity(stroke:StrokeObject,now:number,reduced=false){if(stroke.tool!=='laser')return 1;return Math.max(0,Math.min(1,((stroke.laserExpiresAt??now+6000)-now)/1000))*(reduced?1:now%400<200?1:.04);}
+export const LASER_LIFETIME_MS = 6000;
+const LASER_BLINK_MS = 1000;
+const LASER_BRIGHT_MS = 600;
+
+export function laserOpacity(stroke: StrokeObject, now: number, reduced = false) {
+  // Drafts have no release timestamp, even when the pointer is held still.
+  if (stroke.tool !== 'laser' || stroke.laserCreatedAt === undefined) return 1;
+
+  const elapsed = now - stroke.laserCreatedAt;
+  const expiry = stroke.laserExpiresAt ?? stroke.laserCreatedAt + LASER_LIFETIME_MS;
+  const fade = Math.max(0, Math.min(1, (expiry - now) / 1000));
+  const bright = reduced || elapsed % LASER_BLINK_MS < LASER_BRIGHT_MS;
+  return fade * (bright ? 1 : 0.04);
+}
 export function drawStamp(ctx:CanvasRenderingContext2D,kind:string,x:number,y:number,size:number,color:string){
   ctx.save();ctx.translate(x,y);ctx.scale(size/24,size/24);ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=1.8;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();
   if(kind==='star'){for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,r=i%2?5:11;const px=Math.cos(a)*r,py=Math.sin(a)*r;i?ctx.lineTo(px,py):ctx.moveTo(px,py);}ctx.closePath();ctx.fill();}
